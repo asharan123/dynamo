@@ -1,0 +1,106 @@
+{
+  "artifacts": {},
+  "configurations": {
+    "decode-tp4": {
+      "acceptance": null,
+      "artifacts": {},
+      "draft_request": {},
+      "history": [],
+      "inputs": {
+        "model": "Qwen/Qwen3-32B",
+        "target_gpu": "A100 SXM 40 GB",
+        "tensor_parallel": 4,
+        "worker_type": "decode"
+      },
+      "progress": {
+        "blockers": [
+          "Runtime identity and immutable checkpoint revision not yet observed; no accepted exact collection profile."
+        ],
+        "next_action": "Inspect target inventory, derive runtime-supported joint precision and worker limits, then prepare and review the exact draft.",
+        "stage": 2,
+        "status": "in_progress"
+      },
+      "validation_inputs": {}
+    },
+    "prefill-tp4": {
+      "acceptance": null,
+      "artifacts": {},
+      "draft_request": {},
+      "history": [],
+      "inputs": {
+        "model": "Qwen/Qwen3-32B",
+        "target_gpu": "A100 SXM 40 GB",
+        "tensor_parallel": 4,
+        "worker_type": "prefill"
+      },
+      "progress": {
+        "blockers": [
+          "Runtime identity and immutable checkpoint revision not yet observed; no accepted exact collection profile."
+        ],
+        "next_action": "Inspect target inventory, derive runtime-supported joint precision and worker limits, then prepare and review the exact draft.",
+        "stage": 2,
+        "status": "in_progress"
+      },
+      "validation_inputs": {}
+    }
+  },
+  "decisions": {
+    "hardware_access": "User reports access on another machine and will pull the pushed branch.",
+    "hardware_next_action": "Run hardware_inventory.py in the actual remote environment; follow HARDWARE.md. Separate prefill/decode TP4 collection remains at stage 2; target GPU execution not performed.",
+    "simulation_artifacts": "REPORT.md, saturation.json, capacity-results.jsonl, grid-results.jsonl, paired-results.json, paired-results.csv, validation.json",
+    "simulation_framing": "Nominal sensitivity study until target measurements and matched validation exist.",
+    "ttft_slo": "undecided by user"
+  },
+  "inputs": {
+    "aisimulate_revision": "edcbc713ed65bf1c66a2fb3969523ee3cf77fc1a",
+    "model": "Qwen/Qwen3-32B",
+    "target_gpu": "A100 SXM 40 GB",
+    "tensor_parallel": 4
+  },
+  "pending_questions": [
+    "Remote runtime full vLLM version, image/source identity and immutable checkpoint revision, derived from target inventory/snapshot.",
+    "Actual GPU-to-NIC topology and selected Slingshot transport, established from target logs."
+  ],
+  "progress": {
+    "blockers": [
+      "Remote machine not connected in this session; inventory and target execution pending."
+    ],
+    "next_action": "Run hardware_inventory.py in the actual allocated target environment; inspect facts and runtime compatibility before preparing exact per-role collection inputs.",
+    "stage": 2,
+    "status": "in_progress"
+  },
+  "research": {
+    "hardware_spec": {
+      "confidence": "high",
+      "finding": "Packaged target is A100 80 GB; overlay does not qualify measured 40 GB performance.",
+      "source": "Packaged a100_sxm.yaml and existing nominal 40 GB overlay"
+    },
+    "local_commands": {
+      "capacity_search": "exit 0: 531 complete runs, 18 double-horizon-confirmed brackets",
+      "checkpoint_resume": "exit 0; no integrity issues; hardware profiles remain unaccepted",
+      "cpu_tests": "exit 0: four tests",
+      "determinism": "byte-identical requests and summary on repeated 1000-request case",
+      "hardware_execution": "not executed on target",
+      "live_timing_smoke": "exit 0 after systems metadata links restored",
+      "onboard_help": "exit 0",
+      "onboard_init_help": "exit 0",
+      "primary_grid": "exit 0: 1296 complete runs, 432 configurations across three paired seeds",
+      "simulation_capacity": "18 workload/mode brackets confirmed with 1000 and 2000 requests, three seeds",
+      "summary_validation": "exit 0: 360 paired policy/reference conditions",
+      "transfer_mode_equivalence": "216 no-sharing pairs have identical summaries"
+    },
+    "model_metadata": {
+      "confidence": "high for packaged config, remote weights revision unverified",
+      "config_dtype": "bfloat16",
+      "context_limit": 40960,
+      "head_dim": 128,
+      "kv_bytes_per_token_at_2byte_dtype": 262144,
+      "kv_heads": 8,
+      "layers": 64,
+      "source": "AISimulate python/aisimulate/src/aisimulate_core/model_configs/Qwen--Qwen3-32B_config.json at edcbc713"
+    }
+  },
+  "revision": 3,
+  "schema_version": "aisimulate-onboarding-checkpoint/v1",
+  "validation_inputs": {}
+}

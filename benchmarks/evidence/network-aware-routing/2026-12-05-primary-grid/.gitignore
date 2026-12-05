@@ -1,0 +1,8 @@
+cases/
+systems/
+smoke/
+smoke.json
+*.log
+__pycache__/
+checkpoint-update.json
+.onboarding-checkpoint.json.lock

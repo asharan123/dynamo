@@ -1,0 +1,14 @@
+{
+  "determinism": {
+    "case": "cases/0ab506728553f189ff02",
+    "byte_identical": {
+      "summary.json": true,
+      "requests.jsonl": true
+    }
+  },
+  "cpu_tests": 4,
+  "hardware_gpu_execution": "not performed",
+  "no_sharing_transfer_mode_equivalence_pairs": 216,
+  "grid_completed_runs": 1296,
+  "capacity_completed_runs": 531
+}
