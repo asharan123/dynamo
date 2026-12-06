@@ -1,0 +1,118 @@
+{
+  "status": "passed",
+  "paired_cases": 2,
+  "comparison": {
+    "campaign": "ratio",
+    "scenario": "poisson",
+    "sharing": 0,
+    "output": "short",
+    "mode": "destination_missing",
+    "load": 0.7,
+    "rate": 3.5,
+    "seed": 601,
+    "prefill": 8,
+    "decode": 4,
+    "n": 1000,
+    "weight": 1,
+    "contention": true,
+    "gains": {
+      "all": {
+        "ttft_mean": 0.34431510137364835,
+        "ttft_p99": 1.031819878511236,
+        "itl_mean": 0.2156593720283851,
+        "itl_p99": 0.8651478565196079,
+        "e2e_mean": 0.29727331583823324,
+        "e2e_p99": 0.6152276013455032,
+        "transfer_mean": 4.102421678201995,
+        "transfer_p99": 43.63750473911823,
+        "reservation_mean": -16.4682457526272,
+        "reservation_p99": 0.06542339923132129,
+        "prefill_queue_mean": 0.0,
+        "prefill_queue_p99": 0.0
+      },
+      "post25": {
+        "ttft_mean": 0.34152857517219853,
+        "ttft_p99": 0.5271093344735713,
+        "itl_mean": 0.24955774593308797,
+        "itl_p99": 0.9704544856737949,
+        "e2e_mean": 0.3078621038658902,
+        "e2e_p99": 0.7938841088180967,
+        "transfer_mean": 4.110334087450746,
+        "transfer_p99": 43.63767550672702,
+        "reservation_mean": -18.151943854518645,
+        "reservation_p99": 0.7795192939579615,
+        "prefill_queue_mean": 0.0,
+        "prefill_queue_p99": 0.0
+      },
+      "first25": {
+        "ttft_mean": 0.35260600911662004,
+        "ttft_p99": 1.75858459676834,
+        "itl_mean": 0.1140776620004774,
+        "itl_p99": 0.4311129050946262,
+        "e2e_mean": 0.2656857197293874,
+        "e2e_p99": 1.30311206109993,
+        "transfer_mean": 4.078749515229222,
+        "transfer_p99": 42.70761720583386,
+        "reservation_mean": -11.29505405580889,
+        "reservation_p99": -1.3222771259434423,
+        "prefill_queue_mean": 0.0,
+        "prefill_queue_p99": 0.0
+      }
+    },
+    "baseline_ttft_p99_ms": 3323.9632079762523,
+    "candidate_ttft_p99_ms": 3289.6658948419536,
+    "baseline_post25_ttft_p99_ms": 3266.9972833210195,
+    "candidate_post25_ttft_p99_ms": 3249.7766356836364,
+    "baseline_readmissions": 0,
+    "candidate_readmissions": 0,
+    "baseline_capacity": {
+      "completion_to_arrival_ratio": 1.0015384615384615,
+      "ttft_drift_ms_per_ms": -2.7069122329756416e-05,
+      "stable": true,
+      "interval_ms": [
+        73216.73990052416,
+        260189.2955197491
+      ]
+    },
+    "baseline_routing": {
+      "decisions": 1000,
+      "sender_dominates_all": 0.0,
+      "receiver_pressure": 0.419,
+      "memory_network_conflict": 0.006,
+      "chosen_not_memory_min": 0.0,
+      "chosen_busy_rx": 0.043,
+      "memory_spread_blocks": 33.344,
+      "memory_cv": 0.22666440038595567
+    },
+    "candidate_routing": {
+      "decisions": 1000,
+      "sender_dominates_all": 0.0,
+      "receiver_pressure": 0.414,
+      "memory_network_conflict": 0.004,
+      "chosen_not_memory_min": 0.003,
+      "chosen_busy_rx": 0.001,
+      "memory_spread_blocks": 31.008,
+      "memory_cv": 0.21370245137496097
+    },
+    "changed_decode_worker_fraction": 0.756
+  },
+  "plan": {
+    "ais_root": "/Users/ambikasharan/cs509/aisimulate-1",
+    "dynamo_root": "/Users/ambikasharan/cs509/aisimulate-1/dynamo",
+    "python": "/Users/ambikasharan/cs509/aisimulate-1/.hpn-venv/bin/python",
+    "output": "/private/tmp/hpn-final-reproduction-smoke-clean",
+    "primary_configurations": 432,
+    "primary_runs": 1296,
+    "supplemental_runs": 616,
+    "capacity": "Fresh 18-workload three-seed search with doubled-horizon checks",
+    "source_files": {
+      "study.py": "7632b71c1e0f1fda371ada8c24eed4984f4f8c476c3ac07c1270c7bbe6679dbf",
+      "experiments.py": "fb5976f7fd12a840f236e963cb78f71e221c19d6156fedf0e83967b666e2a5a7",
+      "analyze.py": "ccd3b4acba78e98330bec8bd7c244499aef819ae1bcea51dbd8b3f94c5aecf46",
+      "build_report.py": "180b1e42786d565424584cef5154a29545a375751b68b2bb2ead01b078549360",
+      "reproduce.py": "51142e885e3011b93a2f3aeed07fee3bbe2db9d6ad12a04aacbf0a5aa3acf158"
+    },
+    "driver_python": "3.13.15 (main, Sep 24 2026, 17:46:40) [Clang 22.1.3 ]"
+  },
+  "matches_archived_summaries_and_trace_hashes": true
+}

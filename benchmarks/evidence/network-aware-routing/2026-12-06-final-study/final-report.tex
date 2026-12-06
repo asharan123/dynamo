@@ -1,0 +1,187 @@
+% SPDX-License-Identifier: Apache-2.0
+\documentclass[10pt,letterpaper]{article}
+\usepackage[margin=0.75in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,booktabs,graphicx,hyperref}
+\usepackage[utf8]{inputenc}
+\hypersetup{hidelinks}
+\setlength{\emergencystretch}{3em}
+\title{When Does KV-Transfer Congestion Matter for Decode Routing?\\\large A simulation sensitivity study}
+\author{Ambika Sharan, Wei-Sheng (Jason) Lin, Bailey Faulk}
+\date{December 6, 2026}
+\begin{document}\maketitle
+\begin{abstract}Decode routing based on active KV blocks can disagree with current network pressure: cached requests can occupy memory after their transfers end, while newly arriving state can congest a lightly occupied receiver. We study whether per-NIC transfer counts add useful information to Dynamo's memory signal. We implement an event-driven, full-duplex max-min NIC model and a block-scaled network term, then evaluate 1,296 primary simulations and 616 selected supplemental simulations. The effect is conditional. At 90\% of a finite-trace capacity reference, weight 1 gives +4.54 [+2.76, +5.25]\% TTFT p99 gain for high-sharing short outputs, but +4.27 [-3.11, +15.42]\% for mixed outputs without sharing. Ranges are across three paired seeds. In selected seven-seed longer traces, the corresponding medians are +3.66\% and -5.83\%, respectively. Workload and worker-ratio sensitivities further qualify the finding. All results are a simulation sensitivity study using A100 80 GB operation profiles with nominal 40 GB capacity; no accuracy claim for A100 40 GB, Slingshot or ASPIRE 2A is made.\end{abstract}
+\section{Question and context}
+Prefill processes a prompt and creates the key-value (KV) cache; decode repeatedly reads and extends that state. DistServe separates the phases and jointly plans their resources, while Splitwise exploits their different hardware demands [1, 2]. Disaggregation introduces a state transfer whose delay may depend on other transfers sharing the sender or receiver. Mooncake also organizes serving around distributed KV state \cite{ref3}. These works establish the importance of state movement; we ask a narrower placement question about instantaneous NIC contention.
+
+The baseline in our pinned Dynamo replay pair chooses decode workers using active KV block load, with zero active-request weight and no decode cache-overlap credit \cite{ref5}. Booked transfers already contribute to that memory signal. Memory therefore contains some network information, but a long-lived decode allocation can keep blocks occupied after its transfer finishes. We ask when exact transfer counts add information beyond those active blocks.
+
+Our contributions are the shared-NIC replay model, the count-based decode score and its instrumentation, a completed paired primary grid, and independent-seed sensitivity checks. This is a mechanism study, not an optimization claim about a measured production deployment. Simulation frameworks such as Vidur make CPU exploration useful \cite{ref4}, but their validation does not validate the different hardware assumptions used here.
+
+The closest routing comparison is NetKV \cite{ref11}, which supplies topology, self-contention and congestion through a network cost oracle and evaluates a 64-GPU four-tier fat-tree. Its ablation primarily credits static placement tiers. We instead use equal-capacity endpoint links on a flat fabric to isolate per-NIC counts. We do not claim the first network-aware decode policy or directly compare performance with NetKV's different setup.
+
+\section{Model and routing policy}
+Each worker has one logical NIC with separate send and receive budgets of 25 decimal GB/s. A transfer uses its sender's transmit side and receiver's receive side. Progressive filling allocates max-min rates under those endpoint constraints. On a start, completion or cancellation, the model advances affected byte counts to the event time, reallocates rates and reschedules completion events. Rates remain constant between such events. This is exact within the continuous-fluid model, without fixed time steps; it is not an assertion that a real fabric is max-min fair \cite{ref6}.
+
+For Qwen3-32B, 64 layers, eight KV heads, head dimension 128 and two-byte KV entries imply 2 $\times$ 64 $\times$ 8 $\times$ 128 $\times$ 2 = 262,144 KV bytes per token \cite{ref10}. A 16,384-token prompt therefore contains 4 GiB of KV data. Under destination\_missing, only blocks absent at the destination are timed; under full\_prompt, every prompt token is transferred. There is no additional per-transfer bandwidth cap. The fixed-delay path remains available when contention is disabled.
+
+For candidate decode worker d, U(d) is the baseline active-block cost, R is request blocks, H(d) is estimated destination overlap, and T(d) is blocks to transfer. H is used only for destination\_missing. The policy adds T(d) times the larger of source transmit count and destination receive count, weighted by w \cite{ref5}. Weight zero recovers the baseline. Counts are exact and include planned transfers immediately; same-time decisions see prior bookings.
+
+The extra term estimates contention pressure in block units. It omits remaining bytes and the uncontended transfer cost, and count-based bottleneck estimates need not equal the progressive-filling completion prediction. The source count is common to candidates; when it dominates, destination congestion avoidance has little leverage. Different T(d) can still create a cache-related preference, so source-count dominance alone does not imply that all candidate costs or physical delays are equal.
+
+\[d^*=\arg\min_d\left[U(d)+wT(d)\max(n_{\rm tx}(s),n_{\rm rx}(d))\right],\quad T(d)=\max(R-H(d),0).\]
+\section{Experimental contract}
+The simulated primary deployment has eight prefill and four decode workers; each worker represents TP=4. The nominal system has 40 GiB GPU capacity, prefill/decode block budgets 439/534, 512-token blocks, sequence limit 256, and token budgets 40,960/2,048. Two nominal 100 Gb/s links are represented by one 25 GB/s logical link. Their actual rail placement, protocols and fabric core are not modeled. Critically, forward timing is live op-level prediction from A100 80 GB tables for vLLM 0.14.0; changing a capacity/bandwidth overlay does not turn those measurements into A100 40 GB timings \cite{ref9}.
+
+The primary grid is 3 sharing constructions $\times$ 3 output distributions $\times$ 2 transfer modes $\times$ 4 load levels $\times$ 6 policy/reference settings = 432 configurations, with three paired seeds 501--503 and 1,000 requests per run \cite{ref7}. Prompts have 16,384 tokens. The 0/50/90 sharing labels mean 0/16/29 common hashes per 32-block prompt within 20 families; they are not measured hit rates. Outputs are 64, 400, or exactly half 64 and half 2,000 tokens. Arrivals are Poisson. Policies use w = 0, 0.25, 1, 4, 1000. A sixth setting uses weight zero with NIC sharing disabled, retaining the fixed transfer delay. This reference is neither zero communication nor an oracle: placement and subsequent queues can change.
+
+A separate weight-zero capacity search for each of the 18 workload/mode pairs used three seeds, bracketing and bisection. Within the 25\%--90\% arrival interval, a run passes if completed requests divided by arrivals are at least 0.95 and least-squares TTFT drift is at most 0.05 ms/ms. All seeds must pass at the lower endpoint. Initial brackets are narrowed to 10\%, then checked at 2,000 requests and expanded when required. The primary grid uses 30/50/70/90\% of the lower endpoint. The 531 capacity runs establish finite-trace operational brackets, not asymptotic saturation; uncertainty in those brackets affects load labels. Capacity and grid use the same seed set, so that normalization is exploratory.
+
+The fixed supplemental matrix has 616 runs. The P:D campaign uses 8P4D, 6P6D and 4P8D with a constant 12-worker budget, identical offered traces across ratios, zero/high sharing, short/mixed outputs, loads 0.7/0.9 relative to the primary reference, weights 0/1/4 and five independent seeds 601--605: 360 runs. It deliberately retains overloaded ratios. The workload campaign uses Poisson controls, bursts, mixed prompts or pure-long outputs with seeds 601--603: 144 runs. Bursts compress each eight-second Poisson-arrival window into two seconds followed by six seconds without arrivals. Prompt mixes contain equal numbers of 4K and 32K requests; pure-long outputs contain 2,000 tokens. Their rates use the primary mixed-output reference, not independently normalized capacity estimates.
+
+The remaining 112 runs use 4,000 requests, seeds 601--607, both transfer modes and weights 0/1/4 plus the no-contention reference for two selected cases: no-sharing mixed outputs and high-sharing short outputs at load 0.9. These choices were motivated by the primary results and are labeled selected follow-ups. The traces are regenerated for their lengths and are not nested prefixes of the 1,000-request traces; differences combine horizon and trace-realization effects rather than isolate a causal duration effect.
+
+\section{Metrics and analysis}
+TTFT in this replay includes initial queueing, prefill, decode reservation wait, transfer and delivery of the first decode token. We also report transfer and reservation time, end-to-end latency, per-request mean ITL, achieved token-weighted cache hits and readmissions. A readmission is a preempt-and-readmit observation, not an independent count of all possible scheduler preemption actions. ITL comparisons use the mean of per-request ITLs, not a token-weighted tail-ITL metric. Percentiles use the nearest rank within each run.
+
+A gain is 100 $\times$ (baseline - candidate) / baseline on the same trace seed; positive is better, including ITL. We pair before taking medians and ranges. Undefined relative gains for zero baselines are retained as unavailable. We analyze both all requests and requests after the first 25\% by arrival order. This exclusion describes later requests after the same cold startup; it does not rerun a prewarmed system or prove stationarity. Three-seed ranges are not confidence intervals, and duplicated no-sharing mode outcomes are not independent observations. No hypothesis significance tests are claimed.
+
+Supplemental decision logs expose active block load and NIC counts. Source-count dominance means a positive send count at least as large as every candidate receive count; it is a count diagnostic, not a measured bandwidth bottleneck. Memory imbalance is the router-view coefficient of variation across candidates, averaged over decisions. Transfer-interval occupancy is the union of reservation-to-activation intervals per worker divided by the whole replay horizon; it measures busy intervals, not achieved NIC bandwidth utilization. We also compare each request's selected decode worker with its paired baseline, including downstream changes caused by earlier choices.
+
+Because no TTFT SLO has been selected, the headline is paired latency under an explicit offered workload. We do not report a maximum SLO-compliant rate or goodput. This avoids treating the finite-trace capacity rule as an application latency objective.
+
+\section{Primary results and hypotheses}
+Table 1 includes every workload and transfer mode at load 0.9. High-sharing short requests with destination-missing transfers give +4.54 [+2.76, +5.25]\% weight-1 TTFT p99 gain, whereas no-sharing mixed requests give +4.27 [-3.11, +15.42]\%. Neither row establishes a universal winner. The complete paired CSV retains other loads, every weight, negative outcomes and the no-contention reference. Earlier bandwidth and decode-timing perturbations remain a separate exploratory campaign \cite{ref8}; they are not pooled into this grid.
+
+H1 (near-zero gain without sharing or with long outputs) is not a universal rule: the no-sharing mixed row has a positive median but includes a regression. Short no-sharing results are much smaller. The pure-long follow-up is an explicit long-output stress check; its borrowed rate can overload decode capacity, so low NIC occupancy there is insufficient to predict TTFT benefit. Cache sharing alone does not determine whether counts help.
+
+H2 (an inverted U with load) is not generally established. Among 72 primary workload/mode/weight curves, only 26 have a strict interior maximum at 0.5 or 0.7 exceeding both endpoint medians. This is a descriptive shape check, not independent statistical evidence. The tested range stops below a finite-trace lower capacity endpoint and does not establish behavior under universal NIC saturation.
+
+H3 (mixed outputs outperform either fixed length) is also conditional: mixed-output median gains exceed both fixed-output medians in 24/96 matched sharing/mode/load/weight comparisons. Fractional loads use different absolute request rates across output distributions, so this comparison does not isolate output heterogeneity at equal offered rate. Mixed outputs can create memory/network disagreement without guaranteeing lower total latency.
+
+H4 (very large w consistently worsens ITL and a middle weight is best) is not a general ordering: weight 1000 has negative median mean-ITL gain in 12/72 primary conditions, with improvements or ties elsewhere. The recorded ITL and TTFT tradeoffs vary by workload. These are sensitivity weights, not a tuned production default.
+
+\begin{table}[htbp]\centering\scriptsize
+\caption{Primary TTFT p99 gain at load 0.9, median [seed minimum, maximum] in \%. Last column is median mean-ITL gain for weight 1; negative means ITL increased.}
+\begin{tabular}{llllll}\toprule
+Sharing & Output & Mode & w=1 TTFT & w=4 TTFT & w=1 ITL\\\midrule
+0 & short & missing & +0.37 [+0.11, +0.62] & +0.27 [+0.01, +0.68] & +0.31\\
+0 & short & full & +0.37 [+0.11, +0.62] & +0.27 [+0.01, +0.68] & +0.31\\
+0 & 400 & missing & +0.07 [-0.02, +0.52] & -0.20 [-0.21, +0.21] & +0.02\\
+0 & 400 & full & +0.07 [-0.02, +0.52] & -0.20 [-0.21, +0.21] & +0.02\\
+0 & mixed & missing & +4.27 [-3.11, +15.42] & -2.37 [-2.77, +19.34] & +0.02\\
+0 & mixed & full & +4.27 [-3.11, +15.42] & -2.37 [-2.77, +19.34] & +0.02\\
+50 & short & missing & +0.01 [-1.14, +0.03] & +0.56 [-0.02, +2.22] & +0.23\\
+50 & short & full & +0.77 [+0.44, +1.55] & +0.70 [+0.70, +1.69] & +0.41\\
+50 & 400 & missing & +1.78 [-1.71, +8.67] & +1.89 [-2.12, +8.25] & +0.01\\
+50 & 400 & full & +0.69 [-0.34, +4.01] & +0.69 [-0.22, +1.32] & +0.03\\
+50 & mixed & missing & +0.07 [-0.03, +22.47] & +0.46 [-0.21, +22.73] & -0.01\\
+50 & mixed & full & +0.15 [+0.12, +0.30] & -1.78 [-4.51, +0.26] & -0.27\\
+90 & short & missing & +4.54 [+2.76, +5.25] & +4.53 [+2.66, +5.54] & -0.31\\
+90 & short & full & -0.35 [-0.64, +0.51] & -0.29 [-0.37, +2.15] & -5.39\\
+90 & 400 & missing & +4.59 [-2.23, +4.82] & +0.73 [-2.23, +4.72] & -0.04\\
+90 & 400 & full & +0.90 [-0.16, +2.10] & +0.90 [-0.95, +4.87] & +0.01\\
+90 & mixed & missing & +0.28 [+0.00, +0.89] & +0.28 [+0.00, +0.89] & +0.07\\
+90 & mixed & full & +0.17 [-0.10, +0.72] & +0.39 [-0.07, +0.66] & -0.05\\
+\bottomrule\end{tabular}\end{table}
+\begin{figure}[htbp]\centering\includegraphics[width=\linewidth]{primary-load-curves.pdf}
+\caption{Weight-1 primary TTFT p99 gain versus the finite-trace load reference. Lines show seed medians; shaded bands are ranges across three seeds, not confidence bands. All six workload/mode panels are shown.}\end{figure}
+\section{P:D sensitivity and H5}
+H5 predicts less destination-routing opportunity when fewer prefill workers push congestion toward senders. Table 2 and Figure 2 test this with fixed total worker budget and paired offered traces. Count-based source pressure and latency gain are shown together; a worker ratio changes compute, memory and network demand simultaneously. The stability column flags ratios that no longer pass the primary finite-trace rule at the common offered rate.
+
+For high-sharing short outputs, moving from 8P4D to 4P8D changes mean source-count dominance from 17.1\% to 82.1\%, while the weight-1 median TTFT p99 gain moves from +2.75\% to -5.27\%. This is directionally consistent with H5, but all five 4P8D baselines fail the finite-trace stability rule. For no-sharing mixed outputs, gains change from +4.30\% through +0.18\% to -0.08\% while all baselines pass; source-count dominance stays small. These two checks show why allocation and compute/memory capacity must be considered alongside NIC counts.
+
+A source-count-dominated decision suppresses differences in destination concurrency, but does not prove the source NIC is the physical bottleneck. Candidate missing-block counts can differ, and max-min sharing depends on the full active graph. Thus H5 is tested as a conditional mechanism prediction rather than accepted solely from worker ratio. Gains that occur in overloaded baselines are reported as queue-sensitive simulations, not a capacity or deployment improvement. The results delimit H5 to the regimes in Table 2; they do not support a universal ranking of 8P4D, 6P6D and 4P8D.
+
+\begin{table}[htbp]\centering\scriptsize
+\caption{Selected P:D follow-up at load 0.9 of the primary reference. Weight-1 gain is median [range] across five independent seeds. Stable is the number of baseline seeds passing the finite-trace rule. Source is mean baseline source-count-dominated decisions (\%).}
+\begin{tabular}{llllll}\toprule
+Sharing & Output & P:D & TTFT p99 gain (\%) & Stable & Source (\%)\\\midrule
+0 & short & 8P4D & +0.14 [-0.09, +0.98] & 5/5 & 3.5\\
+0 & short & 6P6D & +0.00 [-0.01, +0.00] & 0/5 & 52.0\\
+0 & short & 4P8D & +0.00 [+0.00, +0.00] & 0/5 & 58.5\\
+0 & mixed & 8P4D & +4.30 [-13.25, +21.74] & 5/5 & 0.4\\
+0 & mixed & 6P6D & +0.18 [-0.16, +0.93] & 5/5 & 0.0\\
+0 & mixed & 4P8D & -0.08 [-0.24, +0.47] & 5/5 & 2.8\\
+90 & short & 8P4D & +2.75 [+1.18, +5.60] & 5/5 & 17.1\\
+90 & short & 6P6D & +2.39 [-17.21, +5.69] & 2/5 & 69.0\\
+90 & short & 4P8D & -5.27 [-15.79, +8.60] & 0/5 & 82.1\\
+90 & mixed & 8P4D & +0.03 [-0.06, +0.26] & 5/5 & 0.1\\
+90 & mixed & 6P6D & +0.00 [-0.19, +0.32] & 5/5 & 0.1\\
+90 & mixed & 4P8D & +0.00 [-0.29, +0.22] & 5/5 & 0.2\\
+\bottomrule\end{tabular}\end{table}
+\begin{figure}[htbp]\centering\includegraphics[width=\linewidth]{ratio-and-source-pressure.pdf}
+\caption{P:D sensitivity at common offered traces. Left: weight-1 median TTFT p99 gain. Right: source-count-dominated baseline decisions. Lines connect allocations for the same synthetic workload; they do not isolate a physical NIC bottleneck.}\end{figure}
+\section{Startup and longer independent traces}
+For the selected high-sharing short destination-missing case, the seven-seed 4,000-request weight-1 gain is +3.66 [+0.35, +5.94]\% over all requests and +15.05 [+11.16, +22.53]\% after the first quarter. For the selected no-sharing mixed case, the corresponding values are -5.83 [-13.50, +7.69]\% and -5.75 [-17.48, +11.02]\%. Table 3 retains both transfer modes and weights rather than highlight only the favorable comparison.
+
+The positive primary no-sharing mixed median does not replicate in these longer independent traces: its weight-1 median is negative over both all requests and post-startup requests. Conversely, high-sharing short destination-missing gains remain positive in all seven seeds. Full-prompt high-sharing short all-request gains remain near zero, while their post-startup gains are consistently positive. Thus a cold-session tail and a later-request tail answer different questions.
+
+All primary runs start cold. At 1,000 requests, p99 is determined by roughly ten tail requests; at 4,000 it is determined by roughly forty. A fixed number of cold requests therefore has a different influence. Arrival-order exclusion and longer independent traces expose that sensitivity, but neither proves steady-state convergence. In particular, different generated traces and seeds prevent attributing their full difference to run length. Large post-startup relative improvements can reflect a small baseline denominator or a queueing transition; the paired CSV retains absolute p99s and readmissions for interpretation.
+
+\begin{table}[htbp]\centering\scriptsize
+\caption{Selected 4,000-request robustness checks, seven paired seeds. Gains are median [minimum, maximum] in \%. Post25 excludes the first quarter of arrival-ordered requests without resetting the simulation.}
+\begin{tabular}{llllll}\toprule
+Sharing & Output & Mode & w & All TTFT p99 & Post25 TTFT p99\\\midrule
+0 & mixed & missing & 1 & -5.83 [-13.50, +7.69] & -5.75 [-17.48, +11.02]\\
+0 & mixed & missing & 4 & -6.03 [-15.36, +13.89] & -7.03 [-25.33, +18.70]\\
+0 & mixed & full & 1 & -5.83 [-13.50, +7.69] & -5.75 [-17.48, +11.02]\\
+0 & mixed & full & 4 & -6.03 [-15.36, +13.89] & -7.03 [-25.33, +18.70]\\
+90 & short & missing & 1 & +3.66 [+0.35, +5.94] & +15.05 [+11.16, +22.53]\\
+90 & short & missing & 4 & +4.35 [+0.99, +6.09] & +26.12 [+24.03, +27.90]\\
+90 & short & full & 1 & -0.02 [-0.90, +1.86] & +29.89 [+24.90, +33.37]\\
+90 & short & full & 4 & -0.09 [-0.83, +0.70] & +31.71 [+23.43, +32.79]\\
+\bottomrule\end{tabular}\end{table}
+\section{Workload checks and mechanism}
+Table 4 includes the Poisson control and every workload variant at load 0.9 for weight 1; load 0.7 and weight 4 remain in the machine-readable results. Variants share request identities, prompt families and output construction where applicable, and each policy pair receives an identical trace. Bursts preserve nominal average load over complete eight-second windows but finite traces can end within a window. Mixed prompts increase mean input length and introduce extrapolated 32K timing; they are not a controlled equal-token-load experiment. Pure-long outputs can overload memory/decode capacity at the borrowed mixed-output rate. These limits are part of the interpretation.
+
+For the no-sharing bursty workload, weight 1 gives a median transfer p99 gain of +19.30\% but a TTFT p99 gain of -15.85\%. The no-sharing prompt mix regresses in every tested weight-1 seed (median gain -17.04\%). The high-sharing prompt mix has a positive median but includes a regression. These outcomes make the scope of the conditional result clear: a transfer saving is neither necessary evidence of a total-latency saving nor a reason to omit the negative workloads.
+
+In the selected high-sharing short 4,000-request destination-missing runs, median achieved prefill/destination hit rates are 88.33\%/65.75\% for baseline and 88.32\%/70.90\% for weight 1. Receive-transfer busy-interval occupancy changes from a median 25.10\% to 21.09\%. Averaged over seeds and decisions, selections of a busy receiver change from 26.87\% to 15.26\%; weight 1 chooses a strictly non-minimal memory load on 3.15\% of decisions. The median fraction of requests choosing a different worker from baseline is 74.72\%, illustrating large knock-on divergence from relatively few local memory tradeoffs. Router-view memory CV changes from 0.0914 to 0.0907. These are simulation diagnostics for this selected case, not NIC telemetry or a claim that caching is held constant.
+
+Transfer savings alone do not establish TTFT improvement: reservation waits, prefill queues, readmissions and changed placement can move in the opposite direction. The retained paired evidence contains all of those latency components, achieved prefill and destination hits, receive/send busy-interval fractions, worker-choice differences and router memory dispersion. A worker-choice difference includes knock-on effects; only the decision-local block/cost comparison establishes that the chosen worker was not memory-minimal at that instant. A stable average memory signal and short-lived NIC counts can disagree, but exploiting that disagreement is not uniformly beneficial.
+
+\begin{table}[htbp]\centering\scriptsize
+\caption{Selected workload checks at the borrowed primary load 0.9, destination\_missing, weight 1; three paired seeds. TTFT and transfer gains are median [range] in \%. Readmissions are median baseline/candidate counts.}
+\begin{tabular}{llllll}\toprule
+Sharing & Variant & TTFT p99 gain & Transfer p99 gain & Stable & Readmit B/C\\\midrule
+0 & poisson & +4.82 [-13.25, +21.74] & +26.08 [+24.92, +28.30] & 3/3 & 0/0\\
+0 & bursty & -15.85 [-33.96, +2.71] & +19.30 [+13.55, +30.12] & 3/3 & 0/0\\
+0 & prompt\_mix & -17.04 [-36.96, -11.70] & -13.58 [-23.96, +0.75] & 2/3 & 84/165\\
+0 & long & +0.02 [-0.42, +0.12] & +18.12 [+17.41, +29.13] & 0/3 & 0/0\\
+90 & poisson & +0.03 [-0.06, +0.26] & +4.23 [+0.52, +13.10] & 3/3 & 0/0\\
+90 & bursty & +0.02 [-0.09, +7.00] & +36.54 [+21.63, +45.41] & 3/3 & 0/0\\
+90 & prompt\_mix & +33.44 [-6.52, +42.38] & +20.15 [+13.56, +42.40] & 2/3 & 25/31\\
+90 & long & +18.39 [-75.52, +22.89] & +38.48 [+23.74, +42.79] & 0/3 & 331/558\\
+\bottomrule\end{tabular}\end{table}
+\section{Validity and reproducibility}
+Hardware fidelity is unqualified. No A100 40 GB TP-4 or Slingshot measurements were obtained. The reported remote inventory exposes one A100 SXM 80 GB, with restricted memory query permissions and no demonstrated multi-node interconnect. Neither restricting its memory nor scaling a bandwidth number would validate the target system. The model also assumes instantaneous fair sharing, full duplex and a nonblocking fabric core; it excludes protocol setup, transport-specific incast, other NIC traffic and stale router telemetry.
+
+Operation tables use A100 80 GB and vLLM 0.14.0. Context-attention data stops at 16K, so the 32K prompt sensitivity extrapolates. Scheduler batch-mean queries lose per-request heterogeneity. Earlier corrected-scheduler evidence showed why recomputation must be charged on readmission \cite{ref8}; preemption-heavy tails remain especially dependent on these unmeasured timing assumptions. Synthetic shared-prefix traces are not real chat or agent traces. Reported cache sharing is a trace construction; achieved cache hits are recorded separately and can change with placement and eviction.
+
+The experiment matrix is frozen in experiment-matrix.json before full supplemental execution. Every run checks request count, unique request identity, completion and every requested output token. Records bind source revisions, binary/config/trace/runner hashes and resolved timing identities. The primary archive also verifies 216 no-sharing mode pairs with identical summaries and one repeated run with byte-identical raw records \cite{ref7}. These checks establish internal consistency, not measured hardware accuracy.
+
+The final directory contains compact reductions, paired CSV/JSONL, figures, HTML/PDF and standard LaTeX source, plus scripts to rebuild the analysis and rerun simulations. Raw per-request records and decision logs are retained locally under ignored cases directories; their hashes and reductions are tracked. Compact-evidence reanalysis requires no GPU and does not independently recheck raw records. Full reproduction reruns the native harness to regenerate them, with the documented matching source environment.
+
+\section{Conclusions}
+Instantaneous transfer counts sometimes carry useful placement information beyond active KV blocks, but this count heuristic does not consistently improve end-to-end request behavior. Benefits depend on the workload, transfer accounting, sender/receiver pressure, decode capacity and startup treatment. The completed grid rejects a universal weight or simple cache/output-length rule; the selected robustness checks delimit rather than erase that conditional finding.
+
+The completed deliverable is a reproducible simulation sensitivity study with positive, negative and null outcomes. Target-hardware timing and transport measurements, matched serving validation, real workload traces and stale/partial network information are future extensions. No SLO-compliant serving capacity or ASPIRE 2A accuracy is claimed.
+
+\section{AI assistance}
+AI coding agents assisted code inspection, implementation, experiment execution, evidence reduction, figure generation and report drafting. Validation consists of the explicit checks and reproducible evidence described above. No new target GPU or network measurement was performed for this final simulation study.
+
+\begin{thebibliography}{10}
+\bibitem{ref1}Zhong et al. DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving (2024). \url{https://arxiv.org/abs/2401.09670}
+\bibitem{ref2}Patel et al. Splitwise: Efficient generative LLM inference using phase splitting (2023). \url{https://arxiv.org/abs/2311.18677}
+\bibitem{ref3}Qin et al. Mooncake: A KVCache-centric Disaggregated Architecture for LLM Serving (2024). \url{https://arxiv.org/abs/2407.00079}
+\bibitem{ref4}Agrawal et al. Vidur: A Large-Scale Simulation Framework For LLM Inference (2024). \url{https://arxiv.org/abs/2405.05465}
+\bibitem{ref5}Dynamo replay placement and decision logging, pinned project source. \url{https://github.com/asharan123/dynamo/blob/37402e3f1c/lib/mocker/src/replay/offline/extensions/kv_router/mod.rs}
+\bibitem{ref6}AISimulate replay source, corrected scheduler revision edcbc713. \url{https://github.com/jason34105533/aisimulate/tree/edcbc713ed65bf1c66a2fb3969523ee3cf77fc1a/crates/core/src/replay}
+\bibitem{ref7}Primary 432-configuration study: matrix, capacity brackets and paired evidence. \url{https://github.com/asharan123/dynamo/tree/37402e3f1c/benchmarks/evidence/network-aware-routing/2026-12-05-primary-grid}
+\bibitem{ref8}Earlier 378-case corrected-scheduler rerun and bandwidth sensitivities. \url{https://github.com/asharan123/dynamo/tree/f69f2bbf3705a49d53b04a3512bc28f44c92bd1a/benchmarks/evidence/network-aware-routing/2026-11-06-nominal-a100-40/edcbc713-rerun}
+\bibitem{ref9}Live timing harness and documented A100 profile limitations. \url{https://github.com/asharan123/dynamo/blob/37402e3f1c/lib/mocker/examples/hpn_calibration/README.md}
+\bibitem{ref10}Packaged Qwen3-32B model configuration used to derive KV geometry. \url{https://github.com/jason34105533/aisimulate/blob/edcbc713ed65bf1c66a2fb3969523ee3cf77fc1a/python/aisimulate/src/aisimulate_core/model_configs/Qwen--Qwen3-32B_config.json}
+\bibitem{ref11}Ojewale. NetKV: Network-Aware Decode Instance Selection for Disaggregated LLM Inference (2026), arXiv v1. \url{https://arxiv.org/abs/2606.03910v1}
+\end{thebibliography}
+\end{document}

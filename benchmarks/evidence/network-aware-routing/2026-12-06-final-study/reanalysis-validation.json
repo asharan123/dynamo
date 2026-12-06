@@ -1,0 +1,11 @@
+{
+  "status": "passed",
+  "byte_identical_numerical_artifacts": {
+    "all-metrics.jsonl": "75691be4359519dd8343609cf803e0faedb49c0a550551ee61fa7351b3dae08b",
+    "paired-metrics.jsonl": "19408e1496d3d3138afecf2bbb65bcaed2b7c77658292e74b8e491f34f06d843",
+    "paired-metrics.csv": "ae8016650b66ca7542199149410ae3c41edcabaf7076afb544a4f8c6a8a29e9d",
+    "aggregated-metrics.json": "48ff75b72edbeb55dbe36fbabc584f47ab255a799514ca4aba8ac13a89020f8c"
+  },
+  "python": "3.11.0 (v3.11.0:deaf509e8f, Oct 24 2022, 14:43:23) [Clang 13.0.0 (clang-1300.0.29.30)]",
+  "platform": "macOS-26.6.2-arm64-arm-64bit"
+}

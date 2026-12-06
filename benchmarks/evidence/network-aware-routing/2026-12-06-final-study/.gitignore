@@ -1,0 +1,8 @@
+cases/
+pilot-cases/
+pilot-matrix.json
+*.log
+__pycache__/
+.mplconfig/
+primary-metrics.jsonl
+primary-aggregated.json

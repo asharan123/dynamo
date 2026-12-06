@@ -1,0 +1,12 @@
+{
+  "evaluation_runs": 1912,
+  "evaluation_requests": 2248000,
+  "primary_runs": 1296,
+  "supplemental_runs": 616,
+  "h2_interior_peaks": 26,
+  "h2_curves": 72,
+  "h3_mixed_wins": 24,
+  "h3_comparisons": 96,
+  "h4_itl_regression_conditions": 12,
+  "h4_conditions": 72
+}

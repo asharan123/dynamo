@@ -14,11 +14,12 @@
       },
       "progress": {
         "blockers": [
-          "Runtime identity and immutable checkpoint revision not yet observed; no accepted exact collection profile."
+          "User-supplied inventory demonstrates one visible A100 SXM 80 GB, not the required A100 40 GB TP4 allocation; multi-node Slingshot access is not established.",
+          "Reported interpreter is Python 3.14.4 with no serving/model packages; target runtime identity and exact collection profiles remain unresolved."
         ],
-        "next_action": "Inspect target inventory, derive runtime-supported joint precision and worker limits, then prepare and review the exact draft.",
+        "next_action": "For the optional hardware extension, establish a qualified four-GPU target allocation and inspect the actual runtime/model identities before preparing and reviewing exact per-role profiles.",
         "stage": 2,
-        "status": "in_progress"
+        "status": "blocked"
       },
       "validation_inputs": {}
     },
@@ -35,18 +36,21 @@
       },
       "progress": {
         "blockers": [
-          "Runtime identity and immutable checkpoint revision not yet observed; no accepted exact collection profile."
+          "User-supplied inventory demonstrates one visible A100 SXM 80 GB, not the required A100 40 GB TP4 allocation; multi-node Slingshot access is not established.",
+          "Reported interpreter is Python 3.14.4 with no serving/model packages; target runtime identity and exact collection profiles remain unresolved."
         ],
-        "next_action": "Inspect target inventory, derive runtime-supported joint precision and worker limits, then prepare and review the exact draft.",
+        "next_action": "For the optional hardware extension, establish a qualified four-GPU target allocation and inspect the actual runtime/model identities before preparing and reviewing exact per-role profiles.",
         "stage": 2,
-        "status": "in_progress"
+        "status": "blocked"
       },
       "validation_inputs": {}
     }
   },
   "decisions": {
     "hardware_access": "User reports access on another machine and will pull the pushed branch.",
+    "hardware_extension": "Optional future qualification; not a prerequisite for the completed sensitivity-study scope.",
     "hardware_next_action": "Run hardware_inventory.py in the actual remote environment; follow HARDWARE.md. Separate prefill/decode TP4 collection remains at stage 2; target GPU execution not performed.",
+    "headline_metric": "Paired latency comparisons; no SLO-compliant capacity claim because TTFT SLO is undecided.",
     "simulation_artifacts": "REPORT.md, saturation.json, capacity-results.jsonl, grid-results.jsonl, paired-results.json, paired-results.csv, validation.json",
     "simulation_framing": "Nominal sensitivity study until target measurements and matched validation exist.",
     "ttft_slo": "undecided by user"
@@ -63,13 +67,25 @@
   ],
   "progress": {
     "blockers": [
-      "Remote machine not connected in this session; inventory and target execution pending."
+      "User-supplied inventory demonstrates one visible A100 SXM 80 GB, not the required A100 40 GB TP4 allocation; multi-node Slingshot access is not established.",
+      "Reported interpreter is Python 3.14.4 with no serving/model packages; target runtime identity and exact collection profiles remain unresolved."
     ],
-    "next_action": "Run hardware_inventory.py in the actual allocated target environment; inspect facts and runtime compatibility before preparing exact per-role collection inputs.",
+    "next_action": "For the optional hardware extension, establish a qualified four-GPU target allocation and inspect the actual runtime/model identities before preparing and reviewing exact per-role profiles.",
     "stage": 2,
-    "status": "in_progress"
+    "status": "blocked"
   },
   "research": {
+    "final_cpu_study": {
+      "capacity_runs": 531,
+      "commands": "Experiments, raw reductions, five CPU tests, compact validation and fresh native paired smoke passed.",
+      "date": "2026-12-06",
+      "directory": "../2026-12-06-final-study/",
+      "evaluation_requests": 2248000,
+      "evaluation_runs": 1912,
+      "paired_comparisons": 1500,
+      "scope": "Primary grid plus selected independent-seed P:D, workload and 4000-request follow-ups; hardware accuracy unvalidated.",
+      "status": "complete as a simulation sensitivity study"
+    },
     "hardware_spec": {
       "confidence": "high",
       "finding": "Packaged target is A100 80 GB; overlay does not qualify measured 40 GB performance.",
@@ -98,9 +114,20 @@
       "kv_heads": 8,
       "layers": 64,
       "source": "AISimulate python/aisimulate/src/aisimulate_core/model_configs/Qwen--Qwen3-32B_config.json at edcbc713"
+    },
+    "reported_remote_inventory": {
+      "confidence": "GPU name and package availability are reported facts; usable memory, hidden allocations and transport remain unverified",
+      "measured_memory_capacity": false,
+      "python": "3.14.4",
+      "reported_packages_installed": false,
+      "slingshot_access": "not established",
+      "source": "User-supplied hardware_inventory.py output in this conversation",
+      "visible_gpu_names": [
+        "NVIDIA A100-SXM4-80GB"
+      ]
     }
   },
-  "revision": 3,
+  "revision": 4,
   "schema_version": "aisimulate-onboarding-checkpoint/v1",
   "validation_inputs": {}
 }
